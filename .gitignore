@@ -1,2 +1,5 @@
 miniprogram_npm
 node_modules
+project.private.config.json
+.DS_Store
+.env*

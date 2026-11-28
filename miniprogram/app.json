@@ -1,14 +1,56 @@
 {
-  "pages": ["pages/index/index"],
+  "pages": [
+    "pages/login/login",
+    "pages/home/home",
+    "pages/market/market",
+    "pages/function/function",
+    "pages/my/my",
+    "modules/adminModule/pages/home/home",
+    "modules/adminModule/pages/market/market",
+    "modules/adminModule/pages/function/function",
+    "modules/adminModule/pages/my/my"
+  ],
   "window": {
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "Weixin",
-    "navigationBarBackgroundColor": "#ffffff"
+    "navigationBarTitleText": "Weapp Template",
+    "navigationBarBackgroundColor": "#f7f8fa"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
   "resolveAlias": {
     "@/*": "/*"
+  },
+  "tabBar": {
+    "custom": true,
+    "list": [
+      {
+        "pagePath": "pages/home/home"
+      },
+      {
+        "pagePath": "pages/market/market"
+      },
+      {
+        "pagePath": "pages/function/function"
+      },
+      {
+        "pagePath": "pages/my/my"
+      },
+      {
+        "pagePath": "modules/adminModule/pages/home/home"
+      },
+      {
+        "pagePath": "modules/adminModule/pages/market/market"
+      },
+      {
+        "pagePath": "modules/adminModule/pages/function/function"
+      },
+      {
+        "pagePath": "modules/adminModule/pages/my/my"
+      }
+    ]
+  },
+  "usingComponents": {
+    "van-icon": "@vant/weapp/icon/index"
   },
   "lazyCodeLoading": "requiredComponents"
 }

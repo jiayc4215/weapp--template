@@ -44,11 +44,6 @@ export const modal = (options = {}) => {
   })
 }
 
-// 在 wx 全局对象上封装 toast 方法
-
-wx.toast = toast
-wx.modal = modal
-
 // 模块化的方式使用
 
 export default { toast, modal }

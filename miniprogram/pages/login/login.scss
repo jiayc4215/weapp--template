@@ -1,0 +1,223 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 60rpx 48rpx;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+// Logo
+.logo-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 60rpx;
+
+  .logo-img {
+    width: 160rpx;
+    height: 160rpx;
+    border-radius: 32rpx;
+    margin-bottom: 24rpx;
+    background-color: #e5e5e5;
+  }
+
+  .logo-title {
+    font-size: 44rpx;
+    font-weight: bold;
+    letter-spacing: 2rpx;
+  }
+
+  .logo-desc {
+    font-size: 24rpx;
+    color: #999999;
+    margin-top: 12rpx;
+    letter-spacing: 4rpx;
+  }
+}
+
+// 角色选择
+.role-segment {
+  position: relative;
+  display: flex;
+  background: #eeeeee;
+  border-radius: 16rpx;
+  padding: 8rpx;
+  width: 100%;
+  margin-bottom: 40rpx;
+  box-sizing: border-box;
+
+  .slider {
+    position: absolute;
+    top: 8rpx;
+    left: 8rpx;
+    width: calc(50% - 8rpx);
+    height: calc(100% - 16rpx);
+    background: #11a64a;
+    border-radius: 12rpx;
+    transition: transform 0.3s ease;
+    z-index: 0;
+
+    &.right {
+      transform: translateX(100%);
+    }
+  }
+
+  .segment-btn {
+    flex: 1;
+    position: relative;
+    z-index: 1;
+    padding: 20rpx 0;
+    font-weight: 500;
+    text-align: center;
+    color: #666666;
+    transition: color 0.3s;
+
+    &.active {
+      color: #ffffff;
+    }
+  }
+}
+
+// 表单卡片
+.form-card {
+  width: 100%;
+  background: #ffffff;
+  border-radius: 32rpx;
+  padding: 40rpx;
+  box-sizing: border-box;
+  // 简化的阴影，不使用过于复杂的发光效果
+  box-shadow: 0 4rpx 24rpx rgba(0, 0, 0, 0.04);
+  margin-bottom: 40rpx;
+
+  .mode-title {
+    text-align: center;
+    font-size: 32rpx;
+    font-weight: bold;
+    margin-bottom: 40rpx;
+  }
+
+  .input-group {
+    display: flex;
+    align-items: center;
+    background: #f9fafb;
+    border: 2rpx solid #f0f0f0;
+    border-radius: 16rpx;
+    padding: 0 24rpx;
+    height: 96rpx;
+    margin-bottom: 32rpx;
+    transition: all 0.2s;
+
+    .icon-right {
+      font-size: 32rpx;
+      padding: 10rpx;
+      margin-left: 10rpx;
+      color: #999999;
+    }
+
+    .input-element {
+      flex: 1;
+      height: 100%;
+    }
+
+    .placeholder-style {
+      color: #cccccc;
+    }
+
+    .sms-btn {
+      flex-shrink: 0;
+      font-size: 24rpx;
+      color: #11a64a;
+      background: rgba(17, 166, 74, 0.1);
+      padding: 12rpx 24rpx;
+      border-radius: 12rpx;
+      margin-left: 20rpx;
+      text-align: center;
+
+      &.disabled {
+        color: #999999;
+        background: #f0f0f0;
+      }
+    }
+  }
+
+  .login-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 40rpx;
+
+    .mode-switch {
+      display: flex;
+      align-items: center;
+      font-size: 24rpx;
+      color: #11a64a;
+    }
+
+    .forgot-link {
+      font-size: 24rpx;
+      color: #999999;
+    }
+  }
+
+  .login-btn {
+    width: 100%;
+    height: 96rpx;
+    line-height: 96rpx;
+    // 使用纯色背景替代渐变色
+    background-color: #11a64a;
+    color: #ffffff;
+    font-size: 32rpx;
+    font-weight: bold;
+    border-radius: 16rpx;
+    padding: 0;
+
+    &::after {
+      border: none;
+    }
+
+    &:active {
+      opacity: 0.8;
+    }
+  }
+}
+
+// 协议
+.agreement-section {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0 10rpx;
+
+  .checkbox {
+    width: 32rpx;
+    height: 32rpx;
+    border: 2rpx solid #cccccc;
+    border-radius: 8rpx;
+    margin-right: 16rpx;
+    margin-top: 2rpx;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    transition: all 0.2s;
+
+    &.checked {
+      background-color: #11a64a;
+      border-color: #11a64a;
+    }
+  }
+
+  .agreement-text {
+    flex: 1;
+    font-size: 24rpx;
+    color: #999999;
+    line-height: 1.5;
+
+    .link {
+      color: #666666;
+      display: inline;
+    }
+  }
+}

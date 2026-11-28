@@ -1,30 +1,36 @@
-// 获取 小程序帐号信息
-const { miniProgram } = wx.getAccountInfoSync()
-
-// 获取小程序当前开发环境
-// develop 开发版, trial 体验版, release 正式版
-const { envVersion } = miniProgram
-
-let env = {
-  baseURL: ""
+// 获取小程序账号信息
+const accountInfo = wx.getAccountInfoSync()
+const commonConfig = {
+  env: "https://xxx.com"
+}
+const testConfig = {
+  env: "https://xxx.com"
+}
+const localConfig = {
+  env: "http://localhost:8080"
+}
+const baseApi = {
+  develop: {
+    ...localConfig
+  },
+  trial: {
+    ...testConfig
+  },
+  release: {
+    ...commonConfig
+  }
 }
 
-switch (envVersion) {
-  case "develop":
-    env.baseURL = ""
-    break
-
-  case "trial":
-    env.baseURL = ""
-    break
-
-  case "release":
-    env.baseURL = ""
-    break
-
-  default:
-    console.log("当前环境异常")
-    env.baseURL = ""
+// 获取当前环境的配置
+const getEnvConfig = () => {
+  try {
+    const envVersion = accountInfo.miniProgram.envVersion || "release"
+    return baseApi[envVersion] || baseApi.release
+  } catch {
+    // 降级使用正式环境配置
+    return baseApi.release
+  }
 }
+const { env } = getEnvConfig()
 
 export { env }

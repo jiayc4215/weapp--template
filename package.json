@@ -1,5 +1,5 @@
 {
-  "name": "grain-weapp",
+  "name": "weapp-template",
   "version": "1.0.0",
   "main": "index.js",
   "type": "module",
