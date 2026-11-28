@@ -14,37 +14,40 @@
         "miniprogramNpmDistDir": "./miniprogram"
       }
     ],
-    "useCompilerPlugins": ["sass"],
+    "useCompilerPlugins": [
+      "sass"
+    ],
     "coverView": true,
     "es6": true,
     "postcss": true,
     "minified": true,
     "enhance": true,
     "showShadowRootInWxmlPanel": true,
-
     "babelSetting": {
       "ignore": [],
       "disablePlugins": [],
       "outputPath": ""
     },
-
     "compileWorklet": false,
     "uglifyFileName": false,
     "uploadWithSourceMap": true,
-
     "minifyWXSS": true,
     "minifyWXML": true,
     "localPlugins": false,
     "condition": false,
     "swc": false,
     "disableSWC": true,
-    "disableUseStrict": false
+    "disableUseStrict": false,
+    "sassSetting": {
+      "sassCommonUseFilePath": "global.sass",
+      "scssCommonUseFilePath": "global.scss"
+    }
   },
   "condition": {},
   "editorSetting": {
     "tabIndent": "auto",
     "tabSize": 2
   },
-  "appid": "touristappid",
+  "appid": "wxa9d6a290dbfdc500",
   "simulatorPluginLibVersion": {}
 }
