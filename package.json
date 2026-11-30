@@ -18,6 +18,7 @@
   "dependencies": {
     "@vant/weapp": "^1.11.7",
     "async-validator": "^4.2.5",
+    "cross-promises": "^0.0.6",
     "miniprogram-computed": "^7.1.0",
     "mobx-miniprogram": "^6.12.3",
     "mobx-miniprogram-bindings": "^5.1.1"
