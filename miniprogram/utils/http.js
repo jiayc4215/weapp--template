@@ -1,7 +1,6 @@
-import WxRequest from "./request"
+import { WxRequest, api } from "cross-promises"
 import { env } from "./env"
-import { getStorage, removeStorage } from "./storage"
-import { model } from "./extendApi"
+import { getStorage } from "./storage"
 
 // 是否显示重新登录
 let isRelogin = { show: false }
@@ -15,10 +14,8 @@ const instance = new WxRequest({
 // 配置请求拦截器
 instance.interceptors.request = config => {
   try {
-    const token = getStorage("appToken")
-
     // 设置token
-    config.header["token"] = token
+    config.header["token"] = getStorage("appToken") || ""
 
     return config
   } catch (error) {
@@ -63,17 +60,17 @@ async function handleAuthorized(title, isGologin = false) {
     return
   }
   isRelogin.show = true
-  await model({
+  await api.showModal({
     title: "提示",
     content: title,
     showCancel: false
   })
   if (isGologin) {
     // 清空token
-    removeStorage("appToken")
-    //  返回首页
+    await api.removeStorage({ key: "appToken" })
+    // 返回登录页
     wx.reLaunch({
-      url: "/modules/application/pages/login/login"
+      url: "/pages/login/login"
     })
   }
   // 重置弹框状态

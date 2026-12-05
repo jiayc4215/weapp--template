@@ -4,7 +4,7 @@ const computedBehavior = require("miniprogram-computed").behavior
 import { userBehavior } from "@/behaviors/userBehavior"
 import { loginRules } from "./rules"
 import Schema from "async-validator"
-
+import { api } from "cross-promises"
 Component({
   // 绑定store
   behaviors: [userBehavior, computedBehavior],
@@ -74,7 +74,16 @@ Component({
 
     // 获取验证码
     async getSmsCode() {
+      // 倒计时中不重复获取
       if (this.data.countdown > 0) return
+
+      const { confirm } = await api.showModal({
+        title: "提示",
+        content: "是否确认获取验证码？"
+      })
+      // 用户点击取消则终止
+      if (!confirm) return
+
       const { form } = this.data
       const rules = loginRules()
       const validator = new Schema({ username: rules.username })
@@ -82,13 +91,13 @@ Component({
         await validator.validate({ username: form.username })
       } catch ({ errors }) {
         if (errors && errors.length > 0) {
-          wx.toast({ title: errors[0].message, icon: "none" })
+          wx.showToast({ title: errors[0].message, icon: "none" })
         }
         return
       }
 
       // 模拟发送验证码成功
-      wx.toast({ title: "验证码已发送", icon: "none" })
+      wx.showToast({ title: "验证码已发送", icon: "none" })
       this.setData({ countdown: 60 })
 
       this.timer = setInterval(() => {
@@ -110,14 +119,14 @@ Component({
     },
 
     showForgetTip() {
-      wx.toast({
+      wx.showToast({
         title: "忘记密码流程待接入",
         icon: "none"
       })
     },
 
     goAgreement() {
-      wx.toast({ title: "跳转用户服务协议", icon: "none" })
+      wx.showToast({ title: "跳转用户服务协议", icon: "none" })
     },
 
     // 登录按钮点击
@@ -136,35 +145,33 @@ Component({
       }
       const validator = new Schema(rules)
 
-      validator
-        .validate({ ...form, agreeTerms })
-        .then(() => {
-          this.loginRequest()
-        })
-        .catch(({ errors }) => {
-          if (errors && errors.length > 0) {
-            wx.toast({ title: errors[0].message, icon: "none" })
-          }
-        })
+      try {
+        await validator.validate({ ...form, agreeTerms })
+      } catch ({ errors }) {
+        if (errors && errors.length > 0) {
+          wx.showToast({ title: errors[0].message, icon: "none" })
+        }
+        return
+      }
+
+      this.loginRequest()
     },
     // 登录请求
-    loginRequest() {
+    async loginRequest() {
       const { loginType, IsAdmin } = this.data
-      wx.showLoading({ title: "登录中..." })
+      wx.showLoading({ title: "登录中...", mask: true })
 
-      setTimeout(() => {
-        wx.hideLoading()
+      // 模拟登录请求耗时
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      wx.hideLoading()
 
-        // 设置角色到 Store
-        this.setRole(loginType)
+      // 设置角色到 Store
+      await this.setRole(loginType)
 
-        // 根据角色跳转对应的首页
-        const targetUrl = IsAdmin ? "/modules/adminModule/pages/home/home" : "/pages/home/home"
+      // 根据角色跳转对应的首页
+      const targetUrl = IsAdmin ? "/modules/adminModule/pages/home/home" : "/pages/home/home"
 
-        wx.switchTab({
-          url: targetUrl
-        })
-      }, 1000)
+      wx.switchTab({ url: targetUrl })
     }
   }
 })
