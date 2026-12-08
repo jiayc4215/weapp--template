@@ -3,3 +3,6 @@ node_modules
 project.private.config.json
 .DS_Store
 .env*
+# 小程序上传密钥与预览二维码
+key/
+preview/

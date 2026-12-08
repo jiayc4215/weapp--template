@@ -1,0 +1,8 @@
+# pnpm 12 的构建脚本白名单：这些依赖的 postinstall 对小程序上传没有用处，
+# 全部关闭以避免安装时反复中断（miniprogram-ci 的编译、上传链路已验证可用）
+allowBuilds:
+  "@parcel/watcher": false
+  "@swc/core": false
+  core-js: false
+  less: false
+  protobufjs: false
