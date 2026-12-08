@@ -31,8 +31,18 @@ const APP_COMPAT_FLAGS_REGISTRY_PATH =
 /**
  * 查找软件安装目录
  *
- * @param {{ windows: string, mac: string }} name 软件在不同平台的名称
- * @returns {string | null} 安装路径，未找到返回 null
+ * 该函数支持在 Windows 和 macOS 平台上查找已安装软件的路径。
+ *
+ * Windows 平台查找策略：
+ * 1. 首先尝试从系统卸载注册表中查找
+ * 2. 如果未找到，则尝试从应用程序兼容性标志注册表中查找
+ *
+ * macOS 平台查找策略：
+ * 1. 检查系统应用程序目录 (/Applications)
+ * 2. 检查用户应用程序目录 (~/Applications)
+ *
+ * @param name 软件名称，包含 windows & mac 平台的不同名称
+ * @returns 软件安装路径，如果未找到则返回 null
  */
 function findSoftwareInstallLocation(name) {
   if (!name || typeof name !== "object") {
@@ -54,16 +64,25 @@ function findSoftwareInstallLocation(name) {
 /**
  * 构建开发者工具 CLI 路径
  *
- * @param {string} installPath 开发者工具的安装路径
- * @param {{ windows: string, mac: string }} suffix 各平台的 CLI 相对路径后缀
- * @returns {string} 完整的 CLI 路径
+ * 根据当前平台和提供的后缀，构建完整的 CLI 工具路径。
+ *
+ * @param installPath 开发者工具的安装路径
+ * @param suffix 包含不同平台 CLI 路径后缀的对象
+ * @returns 完整的 CLI 工具路径
  */
 function buildDevtoolsCliPath(installPath, suffix) {
   return join(installPath, isMacOS ? suffix.mac : suffix.windows)
 }
 
+/**
+ * 在 Windows 平台上查找软件安装路径
+ *
+ * @param appName Windows 平台的应用程序名称
+ * @returns 软件安装路径，如果未找到则返回 null
+ */
+
 function findWindowsSoftware(appName) {
-  // 策略 1：查询标准卸载注册表（InstallLocation / DisplayIcon）
+  // 策略1: 查询标准卸载注册表 (Uninstall Keys)，兼容 32位 & 64位
   const installPath = findInUninstallRegistry(appName)
   if (installPath && installPath.length > 0) {
     return installPath[0]
@@ -81,6 +100,7 @@ function findMacOSSoftware(appName) {
     join(os.homedir(), "Applications", `${appName}${MACOS_APP_SUFFIX}`)
   ]
 
+  // 检查每个候选路径
   for (const candidate of candidates) {
     try {
       if (existsSync(candidate)) {
@@ -95,10 +115,10 @@ function findMacOSSoftware(appName) {
 }
 
 /**
- * 用 PowerShell 遍历卸载注册表
- *
- * @param {string} appName 软件显示名关键字
- * @returns {[string, "INSTALL_LOCATION" | "DISPLAY_ICON"] | null} 安装目录与来源类型
+ * 使用 PowerShell 深度遍历 Uninstall 注册表
+ * - 兼容 64位 和 32位
+ * - 返回 InstallLocation 或 DisplayIcon
+ * @platform Only `windows`
  */
 function findInUninstallRegistry(appName) {
   const paths = WINDOWS_UNINSTALL_REGISTRY_PATHS.map(item => `"${item}"`).join(", ")
@@ -277,21 +297,24 @@ class WechatDevtoolsHandler {
    * @returns {Promise<boolean>}
    */
   async detect() {
+    // 如果已经检测过且存储了安装路径，直接返回
     if (this.installPath) {
       return true
     }
-
+    // 检测安装路径并存储
     this.installPath = findSoftwareInstallLocation(this.devtoolsName)
     return this.installPath !== null
   }
 
   /**
-   * 获取 CLI 路径：优先自定义路径，其次由安装路径与后缀拼接
-   * @returns {Promise<string | null>}
+   * 获取微信开发者工具CLI路径
+   * 优先使用自定义路径，其次使用存储的安装路径和CLI路径后缀构建
+   * @returns 微信开发者工具CLI路径或null
    */
   async getCliPath() {
     const customPath = this.config?.cliPath?.[this.platform]
 
+    // 优先使用自定义路径
     if (customPath) {
       if (typeof customPath === "string") {
         return customPath
@@ -299,6 +322,7 @@ class WechatDevtoolsHandler {
       return isMacOS ? customPath.mac : customPath.windows
     }
 
+    // 确保已检测安装路径
     if (this.installPath === null) {
       await this.detect()
     }
@@ -307,16 +331,18 @@ class WechatDevtoolsHandler {
       return null
     }
 
+    // 构建完整CLI路径
     return buildDevtoolsCliPath(this.installPath, this.cliPathSuffix)
   }
 
   /**
-   * 完整的启动逻辑：定位 CLI、补齐工程配置、执行 open 命令
-   * @param {string} projectPath 小程序工程路径
-   * @returns {Promise<boolean>}
+   * 完整的启动逻辑，包括命令构建和执行
+   * @param projectPath 项目路径
+   * @returns 是否成功启动
    */
   async launch(projectPath) {
     try {
+      // 获取开发者工具路径
       const cliPath = await this.getCliPath()
 
       if (!cliPath) {
@@ -339,15 +365,18 @@ class WechatDevtoolsHandler {
         console.warn(`未找到 project.config.json，已生成游客配置：${projectPath}`)
       }
 
+      // 构建命令，执行命令
       const childProcess = spawnDevtools(cliPath, ["open", "--project", projectPath])
 
       return await new Promise(resolvePromise => {
+        // 监听错误事件
         childProcess.on("error", error => {
           console.error(`微信开发者工具打开失败: ${error.message}`)
           console.error("请检查开发者工具是否已安装并配置正确路径")
           resolvePromise(false)
         })
 
+        // 监听关闭事件
         childProcess.on("close", code => {
           if (code === 0) {
             console.log(`已打开微信开发者工具：${projectPath}`)
