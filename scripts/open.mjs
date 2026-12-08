@@ -1,36 +1,383 @@
-import { spawnSync } from "node:child_process"
-import { existsSync } from "node:fs"
-import { dirname, resolve } from "node:path"
+import { execSync, spawn } from "node:child_process"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import { basename, dirname, join, resolve } from "node:path"
 import process from "node:process"
 import { fileURLToPath } from "node:url"
 
-// 打开微信开发者工具（参考 @uni-helper/unh 的 devtools.open / deploy open 行为）
-// 与 und open 的区别：这里不校验上传密钥，仅用于本地开发时一键打开工程
-const projectPath = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+// 打开微信开发者工具（本地开发用，不校验上传密钥）
+// 安装位置自动探测：Windows 走注册表，macOS 走 /Applications 与 ~/Applications
+// 如需指定 cli 路径，设置环境变量 WX_DEVTOOLS_CLI
+const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
-const cliCandidates = [
-  // 允许通过环境变量指定，便于自定义安装位置
-  process.env.WX_DEVTOOLS_CLI,
-  // macOS
-  "/Applications/wechatwebdevtools.app/Contents/MacOS/cli",
-  // Windows
-  "C:\\Program Files (x86)\\Tencent\\微信web开发者工具\\cli.bat",
-  "C:\\Program Files\\Tencent\\微信web开发者工具\\cli.bat"
-].filter(Boolean)
+const REGISTRY_TIMEOUT_MS = 5000
+const APP_COMPAT_FLAGS_TIMEOUT_MS = 5000
+const MACOS_APP_SUFFIX = ".app"
+const WINDOWS_EXE_SUFFIX = ".exe"
 
-const cli = cliCandidates.find(path => existsSync(path))
+const isWindows = process.platform === "win32"
+const isMacOS = process.platform === "darwin"
 
-if (!cli) {
-  console.error("未找到微信开发者工具 CLI，请确认已安装开发者工具，")
-  console.error("或通过环境变量 WX_DEVTOOLS_CLI 指定 cli 的绝对路径")
-  process.exit(1)
+// Windows 卸载注册表，同时兼容 32 位与 64 位安装
+const WINDOWS_UNINSTALL_REGISTRY_PATHS = [
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*",
+  "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*"
+]
+
+// 兼容性助手记录：工具被移动过时，卸载注册表可能查不到，这里作为兜底
+const APP_COMPAT_FLAGS_REGISTRY_PATH =
+  "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Compatibility Assistant\\Store"
+
+/**
+ * 查找软件安装目录
+ *
+ * @param {{ windows: string, mac: string }} name 软件在不同平台的名称
+ * @returns {string | null} 安装路径，未找到返回 null
+ */
+function findSoftwareInstallLocation(name) {
+  if (!name || typeof name !== "object") {
+    return null
+  }
+
+  if (isWindows) {
+    return findWindowsSoftware(name.windows)
+  }
+
+  if (isMacOS) {
+    return findMacOSSoftware(name.mac)
+  }
+
+  // 不支持的平台
+  return null
 }
 
-const { status, error } = spawnSync(cli, ["open", "--project", projectPath], {
-  stdio: "inherit"
-})
+/**
+ * 构建开发者工具 CLI 路径
+ *
+ * @param {string} installPath 开发者工具的安装路径
+ * @param {{ windows: string, mac: string }} suffix 各平台的 CLI 相对路径后缀
+ * @returns {string} 完整的 CLI 路径
+ */
+function buildDevtoolsCliPath(installPath, suffix) {
+  return join(installPath, isMacOS ? suffix.mac : suffix.windows)
+}
 
-if (error || status !== 0) {
-  console.error("打开开发者工具失败，请检查：设置 → 安全设置 → 服务端口 是否已开启")
+function findWindowsSoftware(appName) {
+  // 策略 1：查询标准卸载注册表（InstallLocation / DisplayIcon）
+  const installPath = findInUninstallRegistry(appName)
+  if (installPath && installPath.length > 0) {
+    return installPath[0]
+  }
+
+  // 策略 2：查询兼容性助手（AppCompatFlags）
+  return findInAppCompatFlags(appName)
+}
+
+function findMacOSSoftware(appName) {
+  const candidates = [
+    // 系统应用目录
+    `/Applications/${appName}${MACOS_APP_SUFFIX}`,
+    // 用户应用目录
+    join(os.homedir(), "Applications", `${appName}${MACOS_APP_SUFFIX}`)
+  ]
+
+  for (const candidate of candidates) {
+    try {
+      if (existsSync(candidate)) {
+        return candidate
+      }
+    } catch {
+      // 静默处理，继续尝试下一个候选路径
+    }
+  }
+
+  return null
+}
+
+/**
+ * 用 PowerShell 遍历卸载注册表
+ *
+ * @param {string} appName 软件显示名关键字
+ * @returns {[string, "INSTALL_LOCATION" | "DISPLAY_ICON"] | null} 安装目录与来源类型
+ */
+function findInUninstallRegistry(appName) {
+  const paths = WINDOWS_UNINSTALL_REGISTRY_PATHS.map(item => `"${item}"`).join(", ")
+  const psScript = `
+    $paths = @(${paths})
+    $target = "*${appName}*"
+
+    foreach ($path in $paths) {
+      Get-ItemProperty $path -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like $target } | ForEach-Object {
+        if ($_.InstallLocation) {
+          Write-Output "INSTALL_LOCATION|$($_.InstallLocation)"
+          exit
+        }
+        if ($_.DisplayIcon) {
+          # 没有 InstallLocation 时，从 DisplayIcon（通常是 exe 路径）反推目录
+          Write-Output "DISPLAY_ICON|$($_.DisplayIcon)"
+          exit
+        }
+      }
+    }
+  `
+
+  // 转成 base64(utf16le) 传参，避免中文与转义问题
+  const encodedCommand = Buffer.from(psScript, "utf16le").toString("base64")
+
+  try {
+    const resultBuffer = execSync(`powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand "${encodedCommand}"`, {
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+      timeout: REGISTRY_TIMEOUT_MS
+    })
+    const output = decodeGbk(resultBuffer)
+
+    if (!output || output.trim() === "") {
+      return null
+    }
+
+    const parts = output.split("|", 2)
+    if (parts.length !== 2) {
+      return null
+    }
+
+    const [sourceType, rawPath] = parts
+    if (!rawPath) {
+      return null
+    }
+
+    // 去掉可能的引号并修剪空白
+    const cleanPath = rawPath.replace(/"/g, "").trim()
+    if (cleanPath === "") {
+      return null
+    }
+
+    if (sourceType === "INSTALL_LOCATION") {
+      return [cleanPath, sourceType]
+    }
+
+    if (sourceType === "DISPLAY_ICON") {
+      // 可能带命令行参数，例如 "C:\Program Files\App\app.exe,0"
+      const pathOnly = cleanPath.split(",")[0].trim()
+      if (pathOnly === "") {
+        return null
+      }
+      return [dirname(pathOnly), sourceType]
+    }
+  } catch {
+    // 静默处理错误，继续尝试其他策略
+  }
+
+  return null
+}
+
+/**
+ * 在兼容性标志注册表中查找软件
+ *
+ * @param {string} appName 软件名称
+ * @returns {string | null} exe 所在目录
+ */
+function findInAppCompatFlags(appName) {
+  const exeFullName = `${appName}${WINDOWS_EXE_SUFFIX}`
+  const cmd = `reg query "${APP_COMPAT_FLAGS_REGISTRY_PATH}" /f "${exeFullName}" /c`
+
+  try {
+    const resultBuffer = execSync(cmd, {
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+      timeout: APP_COMPAT_FLAGS_TIMEOUT_MS
+    })
+    const result = decodeGbk(resultBuffer)
+
+    // 匹配：C:\Folder\app.exe  REG_BINARY
+    const regex = /^.*?([A-Za-z]:\\[^"]*?)\s*REG_BINARY/gm
+
+    let match
+    // 逐个校验，避免只命中子串导致取错路径
+    while ((match = regex.exec(result)) !== null) {
+      if (match && match[1]) {
+        const fullExePath = match[1].trim()
+        if (basename(fullExePath).toLowerCase() === exeFullName.toLowerCase()) {
+          return dirname(fullExePath)
+        }
+      }
+    }
+  } catch {
+    // 静默处理错误，继续尝试其他方法
+  }
+
+  return null
+}
+
+// Windows 命令输出默认是 GBK，Node 默认带 full-icu，可直接解码
+function decodeGbk(buffer) {
+  try {
+    return new TextDecoder("gbk").decode(buffer)
+  } catch {
+    return buffer.toString("utf8")
+  }
+}
+
+// 只补文件，不覆盖已有配置
+function ensureJsonSync(filePath, defaults) {
+  if (existsSync(filePath)) {
+    return false
+  }
+
+  mkdirSync(dirname(filePath), { recursive: true })
+  writeFileSync(filePath, `${JSON.stringify(defaults, null, 2)}\n`)
+  return true
+}
+
+// Windows 上 cli.bat 不能直接 spawn，需要经 cmd.exe 转一层
+function spawnDevtools(cliPath, args) {
+  const options = { stdio: "inherit", cwd: process.cwd() }
+
+  if (isWindows && /\.(?:bat|cmd)$/iu.test(cliPath)) {
+    const commandLine = [cliPath, ...args].map(item => `"${item}"`).join(" ")
+    return spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", `"${commandLine}"`], {
+      ...options,
+      windowsVerbatimArguments: true
+    })
+  }
+
+  return spawn(cliPath, args, options)
+}
+
+/**
+ * 微信开发者工具处理器
+ *
+ * 负责安装位置探测、CLI 路径构建和完整的启动流程，支持 Windows 与 macOS
+ */
+class WechatDevtoolsHandler {
+  platform = "mp-weixin"
+
+  cliPathSuffix = {
+    windows: "cli.bat",
+    mac: "Contents/MacOS/cli"
+  }
+
+  devtoolsName = {
+    windows: "微信开发者工具",
+    mac: "wechatwebdevtools"
+  }
+
+  /**
+   * 自定义配置，cliPath[platform] 可为字符串或分平台对象
+   */
+  config = {}
+
+  /**
+   * 安装路径，detect 时写入
+   */
+  installPath = null
+
+  /**
+   * 检测开发者工具是否安装
+   * @returns {Promise<boolean>}
+   */
+  async detect() {
+    if (this.installPath) {
+      return true
+    }
+
+    this.installPath = findSoftwareInstallLocation(this.devtoolsName)
+    return this.installPath !== null
+  }
+
+  /**
+   * 获取 CLI 路径：优先自定义路径，其次由安装路径与后缀拼接
+   * @returns {Promise<string | null>}
+   */
+  async getCliPath() {
+    const customPath = this.config?.cliPath?.[this.platform]
+
+    if (customPath) {
+      if (typeof customPath === "string") {
+        return customPath
+      }
+      return isMacOS ? customPath.mac : customPath.windows
+    }
+
+    if (this.installPath === null) {
+      await this.detect()
+    }
+
+    if (!this.installPath) {
+      return null
+    }
+
+    return buildDevtoolsCliPath(this.installPath, this.cliPathSuffix)
+  }
+
+  /**
+   * 完整的启动逻辑：定位 CLI、补齐工程配置、执行 open 命令
+   * @param {string} projectPath 小程序工程路径
+   * @returns {Promise<boolean>}
+   */
+  async launch(projectPath) {
+    try {
+      const cliPath = await this.getCliPath()
+
+      if (!cliPath) {
+        console.error("未找到微信开发者工具，请确认已安装")
+        console.error("或通过环境变量 WX_DEVTOOLS_CLI 指定 cli 的绝对路径")
+        return false
+      }
+
+      if (!existsSync(cliPath)) {
+        console.error(`微信开发者工具 CLI 不存在：${cliPath}`)
+        console.error("请检查安装是否完整，或通过环境变量 WX_DEVTOOLS_CLI 重新指定")
+        return false
+      }
+
+      const created = ensureJsonSync(join(projectPath, "project.config.json"), {
+        appid: "touristappid",
+        projectname: "empty"
+      })
+      if (created) {
+        console.warn(`未找到 project.config.json，已生成游客配置：${projectPath}`)
+      }
+
+      const childProcess = spawnDevtools(cliPath, ["open", "--project", projectPath])
+
+      return await new Promise(resolvePromise => {
+        childProcess.on("error", error => {
+          console.error(`微信开发者工具打开失败: ${error.message}`)
+          console.error("请检查开发者工具是否已安装并配置正确路径")
+          resolvePromise(false)
+        })
+
+        childProcess.on("close", code => {
+          if (code === 0) {
+            console.log(`已打开微信开发者工具：${projectPath}`)
+            resolvePromise(true)
+            return
+          }
+
+          console.error(`微信开发者工具打开失败，退出码: ${code}`)
+          console.error("请检查开发者工具服务端口是否已开启")
+          console.error("具体操作: 开发者工具 -> 设置 -> 安全设置 -> 开启服务端口")
+          resolvePromise(false)
+        })
+      })
+    } catch (error) {
+      console.error(`微信开发者工具打开失败: ${error.message}`)
+      return false
+    }
+  }
+}
+
+const handler = new WechatDevtoolsHandler()
+
+// 允许通过环境变量覆盖 cli 路径，绝对路径或相对工程根目录均可
+if (process.env.WX_DEVTOOLS_CLI) {
+  handler.config = {
+    cliPath: { [handler.platform]: resolve(rootDir, process.env.WX_DEVTOOLS_CLI) }
+  }
+}
+
+const launched = await handler.launch(rootDir)
+if (!launched) {
   process.exit(1)
 }
