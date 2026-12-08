@@ -1,4 +1,4 @@
-import { WxRequest, api } from "cross-promises"
+import { WxRequest, crossApi } from "cross-promises"
 import { env } from "./env"
 import { getStorage } from "./storage"
 
@@ -60,14 +60,14 @@ async function handleAuthorized(title, isGologin = false) {
     return
   }
   isRelogin.show = true
-  await api.showModal({
+  await crossApi.showModal({
     title: "提示",
     content: title,
     showCancel: false
   })
   if (isGologin) {
     // 清空token
-    await api.removeStorage({ key: "appToken" })
+    await crossApi.removeStorage({ key: "appToken" })
     // 返回登录页
     wx.reLaunch({
       url: "/pages/login/login"

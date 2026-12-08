@@ -4,7 +4,7 @@ const computedBehavior = require("miniprogram-computed").behavior
 import { userBehavior } from "@/behaviors/userBehavior"
 import { loginRules } from "./rules"
 import Schema from "async-validator"
-import { api } from "cross-promises"
+import { crossApi } from "cross-promises"
 Component({
   // 绑定store
   behaviors: [userBehavior, computedBehavior],
@@ -77,7 +77,7 @@ Component({
       // 倒计时中不重复获取
       if (this.data.countdown > 0) return
 
-      const { confirm } = await api.showModal({
+      const { confirm } = await crossApi.showModal({
         title: "提示",
         content: "是否确认获取验证码？"
       })
